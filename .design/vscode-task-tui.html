@@ -1,0 +1,700 @@
+<div id="vscode-task-tui" lang="zh-Hans">
+  <header class="vt-header">
+    <div><strong>vscode-task</strong><span class="vt-path">./example-project</span></div>
+    <span class="vt-live" data-running aria-live="polite"></span>
+  </header>
+  <div class="vt-panes">
+    <section class="vt-tasks" aria-label="任务">
+      <div class="vt-task-head">
+        <strong>任务</strong>
+        <button type="button" data-action="filter"><kbd>f</kbd> <span data-filter-label>筛选</span></button>
+      </div>
+      <form class="vt-prompt" data-filter-prompt hidden>
+        <label for="vt-filter-input">筛选</label>
+        <input id="vt-filter-input" type="text" maxlength="120" autocomplete="off" spellcheck="false">
+        <span>↵ 应用 · Esc 取消</span>
+      </form>
+      <div data-task-list></div>
+    </section>
+    <section class="vt-log" aria-label="任务日志">
+      <header class="vt-log-head">
+        <div><strong data-log-title></strong><span data-log-status></span></div>
+        <button type="button" class="vt-mode" data-action="follow" aria-label="跳到实时输出并跟随"></button>
+      </header>
+      <div class="vt-lines" data-log-lines aria-label="输出行"></div>
+      <form class="vt-prompt" data-search-prompt hidden>
+        <label for="vt-search-input" aria-label="搜索日志">/</label>
+        <input id="vt-search-input" type="text" maxlength="120" autocomplete="off" spellcheck="false">
+        <span>↵ 搜索 · Esc 取消</span>
+      </form>
+      <div class="vt-log-foot" aria-live="polite" data-log-foot></div>
+    </section>
+  </div>
+  <footer class="vt-actions" aria-label="快捷键">
+    <button type="button" data-action="focus"><kbd>h</kbd><kbd>l</kbd> 切换栏</button>
+    <button type="button" data-action="run"><kbd>↵</kbd> 运行</button>
+    <button type="button" data-action="stop"><kbd>x</kbd> 停止</button>
+    <button type="button" data-action="pin"><kbd>p</kbd> 置顶</button>
+    <span class="vt-hint"><kbd>j</kbd><kbd>k</kbd> 移动</span>
+    <span class="vt-hint"><kbd>Ctrl+D/U</kbd> 半页</span>
+    <button type="button" data-action="select"><kbd>v</kbd> 选行</button>
+    <button type="button" data-action="copy"><kbd>y</kbd> 复制</button>
+    <button type="button" data-action="search"><kbd>/</kbd> 搜索</button>
+    <span class="vt-hint"><kbd>n</kbd><kbd>N</kbd> 跳转</span>
+    <span class="vt-hint"><kbd>gg</kbd> 顶部 · <kbd>G</kbd> 底部</span>
+  </footer>
+</div>
+<style>
+  #vscode-task-tui {
+    --terminal: light-dark(#f9faf8, #161a19);
+    --text: light-dark(#202923, #e6eae6);
+    --dim: light-dark(#536359, #a3afa7);
+    --rule: light-dark(#d2dad4, #3a473e);
+    --current: light-dark(#e1ebe3, #283831);
+    --selection: light-dark(#d4e8f6, #233c52);
+    --focus: light-dark(#24577c, #9bccf3);
+    --match: light-dark(#f4e1a9, #634c1d);
+    --match-current: light-dark(#ebcb75, #8c6729);
+    --running: light-dark(#23653e, #a1d8aa);
+    --error: light-dark(#9d302c, #ffada3);
+    background: var(--terminal);
+    border: 1px solid var(--rule);
+    color: var(--text);
+    font: 14px/1.55 ui-monospace, "Cascadia Code", "Noto Sans Mono CJK SC", monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  #vscode-task-tui * { box-sizing: border-box; }
+  #vscode-task-tui button {
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    border: 0;
+    background: none;
+    padding: 0;
+  }
+  #vscode-task-tui button:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+  #vscode-task-tui button:disabled { opacity: .55; }
+  #vscode-task-tui strong { font-weight: 600; }
+  #vscode-task-tui kbd { font: inherit; color: var(--focus); }
+  #vscode-task-tui .vt-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 3px 14px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  #vscode-task-tui .vt-path { color: var(--dim); margin-inline-start: 12px; overflow-wrap: anywhere; }
+  #vscode-task-tui .vt-live { color: var(--running); white-space: nowrap; }
+  #vscode-task-tui .vt-panes { display: grid; grid-template-columns: minmax(230px, 30%) minmax(0, 1fr); min-height: 302px; }
+  #vscode-task-tui .vt-panes section { min-width: 0; }
+  #vscode-task-tui .vt-tasks { border-inline-end: 1px solid var(--rule); }
+  #vscode-task-tui .vt-task-head, #vscode-task-tui .vt-log-head {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 13px;
+    border-bottom: 1px solid var(--rule);
+  }
+  #vscode-task-tui .vt-log-head { justify-content: space-between; }
+  #vscode-task-tui .vt-log-head > div { min-width: 0; overflow-wrap: anywhere; }
+  #vscode-task-tui section[data-focused] > :first-child { border-bottom-color: var(--focus); }
+  #vscode-task-tui .vt-task-head button { padding: 1px 6px; color: var(--dim); }
+  #vscode-task-tui .vt-task-head button[data-action=filter] {
+    min-width: 0;
+    margin-inline-start: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #vscode-task-tui .vt-prompt {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+    padding: 6px 13px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--dim);
+  }
+  #vscode-task-tui .vt-prompt[hidden] { display: none; }
+  #vscode-task-tui .vt-prompt label { color: var(--focus); }
+  #vscode-task-tui .vt-prompt input {
+    flex: 1 1 10ch;
+    min-width: 0;
+    border: 1px solid var(--rule);
+    padding: 1px 5px;
+    background: var(--terminal);
+    color: var(--text);
+    font: inherit;
+  }
+  #vscode-task-tui .vt-empty { padding: 8px 13px; color: var(--dim); }
+  #vscode-task-tui .vt-task-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 13px 1fr 17px;
+    align-items: baseline;
+    gap: 5px;
+    min-height: 32px;
+    padding: 5px 12px;
+    overflow-wrap: anywhere;
+  }
+  #vscode-task-tui .vt-task-row:hover,
+  #vscode-task-tui .vt-task-row[aria-pressed=true],
+  #vscode-task-tui .vt-actions button:hover { background: var(--current); }
+  #vscode-task-tui .vt-pin { color: var(--focus); }
+  #vscode-task-tui [data-state=running] { color: var(--running); }
+  #vscode-task-tui [data-state=failed] { color: var(--error); }
+  #vscode-task-tui .vt-log { display: flex; flex-direction: column; }
+  #vscode-task-tui [data-log-status] { margin-inline-start: 9px; color: var(--dim); }
+  #vscode-task-tui .vt-log-head .vt-mode { color: var(--focus); flex-shrink: 0; padding-inline: 4px; }
+  #vscode-task-tui .vt-lines { padding-block: 6px; user-select: none; flex: 1; }
+  #vscode-task-tui .vt-line {
+    display: grid;
+    grid-template-columns: 36px minmax(0, 1fr);
+    width: 100%;
+    padding: 1px 12px 1px 8px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  #vscode-task-tui .vt-line .vt-number { color: var(--dim); }
+  #vscode-task-tui .vt-line[aria-pressed=true] { background: var(--selection); }
+  #vscode-task-tui .vt-line[data-cursor] { box-shadow: inset 2px 0 var(--focus); }
+  #vscode-task-tui .vt-line mark { background: var(--match); color: var(--text); }
+  #vscode-task-tui .vt-line mark[data-current] { background: var(--match-current); }
+  #vscode-task-tui .vt-log-foot { min-height: 32px; color: var(--dim); padding: 5px 13px; overflow-wrap: anywhere; }
+  #vscode-task-tui .vt-actions { display: flex; gap: 3px 7px; align-items: center; flex-wrap: wrap; padding: 7px 10px; border-top: 1px solid var(--rule); }
+  #vscode-task-tui .vt-actions button, #vscode-task-tui .vt-hint { padding: 2px 4px; white-space: nowrap; }
+  @media (max-width: 610px) {
+    #vscode-task-tui .vt-panes { grid-template-columns: 1fr; }
+    #vscode-task-tui .vt-tasks { border-inline-end: 0; border-bottom: 1px solid var(--rule); }
+    #vscode-task-tui .vt-path { display: block; margin-inline-start: 0; }
+  }
+  @media (pointer: coarse) {
+    #vscode-task-tui .vt-actions button, #vscode-task-tui .vt-task-head button,
+    #vscode-task-tui .vt-task-row { min-height: 44px; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("vscode-task-tui");
+  const find = selector => root.querySelector(selector);
+  const taskList = find("[data-task-list]");
+  const logLines = find("[data-log-lines]");
+  const filterPrompt = find("[data-filter-prompt]");
+  const searchPrompt = find("[data-search-prompt]");
+  const filterInput = find("#vt-filter-input");
+  const searchInput = find("#vt-search-input");
+  const states = {
+    running: ["▶", "运行中"], done: ["✓", "成功"], failed: ["!", "失败"],
+    idle: ["·", "待运行"], stopped: ["■", "已停止"],
+  };
+  const tasks = [
+    { label: "Build project", pinned: true, state: "running", base: 24, logs: [
+      "[ 61%] Building CXX object formatter.cpp.o",
+      "[ 74%] Linking CXX executable formatter",
+      "[ 79%] Built target formatter",
+      "[ 86%] Building CXX object main.cpp.o",
+      "[ 92%] Linking CXX executable example-app",
+      "[ 96%] Built target example-app",
+      "[ 98%] Building CXX object formatter_test.cpp.o",
+      "[ 99%] Linking CXX executable formatter_test",
+    ] },
+    { label: "Start local server", pinned: true, state: "running", base: 1, logs: [
+      "$ python -m http.server --bind 127.0.0.1 8000",
+      "Serving HTTP on 127.0.0.1 port 8000",
+      "GET /index.html 200",
+    ] },
+    { label: "Run unit tests", pinned: false, state: "done", base: 1, logs: [
+      "$ ctest --test-dir build --output-on-failure",
+      "1/1 Test #1: formatter_test .... Passed",
+      "100% tests passed, 0 tests failed out of 1",
+    ] },
+    { label: "Package release", pinned: false, state: "failed", base: 1, logs: [
+      "$ cpack --config build/CPackConfig.cmake",
+      "CPack Error: Cannot find the configuration file",
+      "Process exited with code 1",
+    ] },
+    { label: "Format source files", pinned: false, state: "idle", base: 1, logs: [] },
+    { label: "Generate documentation", pinned: false, state: "idle", base: 1, logs: [] },
+  ];
+  const view = tasks.map(() => ({ cursor: 0, column: 0, offset: 0, anchor: null, follow: true, search: null }));
+  Object.assign(view[0], { cursor: 5, anchor: 3, follow: false });
+  let selected = 0;
+  let pane = "log";
+  let appliedFilter = "";
+  let filterEdit = null;
+  let searchEdit = null;
+  let pendingG = false;
+  let drag = null;
+  let message = "";
+  const pageSize = 8;
+  const current = () => tasks[selected];
+  const position = () => view[selected];
+  const visible = () => {
+    const query = (filterEdit ? filterInput.value : appliedFilter).trim().toLowerCase();
+    return tasks.map((task, index) => ({ task, index }))
+      .filter(({ task }) => task.label.toLowerCase().includes(query))
+      .sort((a, b) => Number(b.task.pinned) - Number(a.task.pinned))
+      .map(({ index }) => index);
+  };
+  const range = () => {
+    const { cursor, anchor } = position() || { anchor: null };
+    return anchor === null ? null : [Math.min(anchor, cursor), Math.max(anchor, cursor)];
+  };
+
+  function compileSearch(pattern) {
+    let source = "";
+    let mode = "magic";
+    let flags = "gu";
+    let inClass = false;
+    const slash = String.fromCharCode(92);
+    const defaultLiterals = "()+?|}";
+    const special = "^$.*+?()[]{}|";
+    const escape = char => special.includes(char) || char === slash ? slash + char : char;
+    for (let index = 0; index < pattern.length; index++) {
+      const char = pattern[index];
+      if (char === slash && index + 1 < pattern.length) {
+        const next = pattern[++index];
+        if (!inClass && ["v", "V", "m", "M"].includes(next)) {
+          mode = { v: "veryMagic", V: "literal", m: "magic", M: "noMagic" }[next];
+        } else if (!inClass && (next === "c" || next === "C")) {
+          flags = next === "c" ? "giu" : "gu";
+        } else if (!inClass && (next === "<" || next === ">")) {
+          source += slash + "b";
+        } else if (!inClass && next === "{" && mode !== "literal" && mode !== "veryMagic") {
+          const repeat = pattern.slice(index + 1).match(/^([0-9]+(?:,[0-9]*)?|,[0-9]+)}/);
+          if (!repeat) throw new SyntaxError("Invalid repeat");
+          source += "{" + (repeat[1].startsWith(",") ? "0" : "") + repeat[0];
+          index += repeat[0].length;
+        } else if (!inClass && mode !== "veryMagic" && mode !== "literal" && defaultLiterals.includes(next)) {
+          source += next;
+        } else if (!inClass && mode !== "veryMagic" && mode !== "literal" && next === "=") {
+          source += "?";
+        } else if (!inClass && mode === "noMagic" && ".*[".includes(next)) {
+          source += next;
+          inClass = next === "[";
+        } else if (/[dDsSwW1-9tnrb]/.test(next) || next === slash || special.includes(next)) {
+          source += slash + next;
+        } else {
+          source += escape(next);
+        }
+      } else if (mode === "literal" || (mode === "noMagic" && !inClass && !"^$".includes(char))) {
+        source += escape(char);
+      } else if (inClass) {
+        source += char;
+        if (char === "]") inClass = false;
+      } else if (mode === "magic" && (defaultLiterals.includes(char) || char === "{")) {
+        source += slash + char;
+      } else {
+        source += char;
+        inClass = char === "[";
+      }
+    }
+    return new RegExp(source, flags);
+  }
+
+  function logMatches(pattern, logs) {
+    return pattern ? logs.flatMap((line, row) => Array.from(line.matchAll(pattern), match => ({
+      row, start: match.index, end: match.index + match[0].length,
+    }))) : [];
+  }
+
+  function highlightLine(output, text, row, matches, cursor) {
+    let start = 0;
+    for (const hit of matches) {
+      if (hit.row !== row || hit.start === hit.end) continue;
+      const mark = document.createElement("mark");
+      mark.textContent = text.slice(hit.start, hit.end);
+      mark.toggleAttribute("data-current", row === cursor.cursor && hit.start === cursor.column);
+      output.append(text.slice(start, hit.start), mark);
+      start = hit.end;
+    }
+    output.append(text.slice(start));
+  }
+  function render() {
+    const focused = root.contains(document.activeElement) ? document.activeElement : null;
+    const refocusTask = focused?.hasAttribute("data-task");
+    const refocusLog = focused?.hasAttribute("data-line");
+    const task = current();
+    const cursor = position();
+    const selectedLines = range();
+    const search = searchEdit ? searchEdit.compiled : cursor?.search?.compiled;
+    const query = searchEdit ? searchInput.value : cursor?.search?.query;
+    const matches = task ? logMatches(search, task.logs) : [];
+    find("[data-running]").textContent = `● ${tasks.filter(task => task.state === "running").length} 个运行中`;
+    find(".vt-tasks").toggleAttribute("data-focused", pane === "tasks");
+    find(".vt-log").toggleAttribute("data-focused", pane === "log");
+    const shown = visible();
+    find("[data-filter-label]").textContent = appliedFilter || "筛选";
+    filterPrompt.hidden = !filterEdit;
+    searchPrompt.hidden = !searchEdit;
+    taskList.replaceChildren(...shown.map(index => {
+      const entry = tasks[index];
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "vt-task-row";
+      button.dataset.task = index;
+      button.setAttribute("aria-pressed", String(index === selected));
+      button.setAttribute("aria-label", `${entry.label}，${states[entry.state][1]}${entry.pinned ? "，已置顶" : ""}`);
+      const pin = document.createElement("span");
+      pin.className = "vt-pin";
+      pin.textContent = entry.pinned ? "★" : "";
+      const label = document.createElement("span");
+      label.textContent = entry.label;
+      const status = document.createElement("span");
+      status.dataset.state = entry.state;
+      status.textContent = states[entry.state][0];
+      button.append(pin, label, status);
+      return button;
+    }));
+    if (!shown.length) {
+      const empty = document.createElement("div");
+      empty.className = "vt-empty";
+      empty.textContent = "没有匹配的任务";
+      taskList.append(empty);
+    }
+    find("[data-log-title]").textContent = task?.label || "日志";
+    const status = find("[data-log-status]");
+    status.dataset.state = task?.state || "";
+    status.textContent = task ? states[task.state][1] : "";
+    find("[data-action=follow]").textContent = cursor?.follow ? "↓ 跟随" : "↓ 到最新";
+    find("[data-action=run]").disabled = !task || task.state === "running";
+    find("[data-action=stop]").disabled = task?.state !== "running";
+    for (const name of ["follow", "pin", "search", "select", "copy"]) {
+      find(`[data-action=${name}]`).disabled = !task;
+    }
+    const lines = task ? task.logs.slice(cursor.offset, cursor.offset + pageSize) : [];
+    logLines.replaceChildren(...lines.map((text, row) => {
+      const index = cursor.offset + row;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "vt-line";
+      button.dataset.line = index;
+      button.setAttribute("aria-pressed", String(!!selectedLines && index >= selectedLines[0] && index <= selectedLines[1]));
+      button.toggleAttribute("data-cursor", pane === "log" && cursor.cursor === index);
+      const number = document.createElement("span");
+      number.className = "vt-number";
+      number.textContent = String(task.base + index);
+      const output = document.createElement("span");
+      highlightLine(output, text, index, matches, cursor);
+      button.append(number, output);
+      return button;
+    }));
+    const matchIndex = matches.findIndex(hit => hit.row === cursor?.cursor && hit.start === cursor.column);
+    const matchStatus = query ? `/${query} · ${matchIndex >= 0 ? matchIndex + 1 : 0}/${matches.length}` : "";
+    const selectionStatus = selectedLines
+      ? `选中 ${selectedLines[1] - selectedLines[0] + 1} 行 · y 复制 · Esc 取消`
+      : "";
+    find("[data-log-foot]").textContent = [matchStatus, message || selectionStatus]
+      .filter(Boolean).join("  ·  ") || (task && !task.logs.length ? "任务还没有输出" : "");
+    if (refocusTask && pane === "tasks") find(`[data-task="${selected}"]`)?.focus({ preventScroll: true });
+    if (refocusLog && cursor && pane === "log" && drag === null) find(`[data-line="${cursor.cursor}"]`)?.focus({ preventScroll: true });
+  }
+  function setTask(index) {
+    cancelSearch();
+    selected = index;
+    pane = "tasks";
+    message = "";
+    render();
+  }
+  function setLine(index, column = 0) {
+    const length = current()?.logs.length || 0;
+    if (!length) return;
+    placeCursor(position(), index, column);
+    message = "";
+    render();
+  }
+
+  function placeCursor(state, index, column) {
+    const length = current().logs.length;
+    if (!length) return;
+    state.cursor = Math.max(0, Math.min(length - 1, index));
+    state.column = column;
+    if (state.cursor < state.offset) state.offset = state.cursor;
+    if (state.cursor >= state.offset + pageSize) state.offset = state.cursor - pageSize + 1;
+    state.follow = false;
+  }
+
+  function move(delta) {
+    if (pane === "log") {
+      if (current()) setLine(position().cursor + delta);
+    } else {
+      const list = visible();
+      if (list.length) setTask(list[Math.max(0, Math.min(list.length - 1, list.indexOf(selected) + delta))]);
+    }
+  }
+  function refreshFilter(preferred) {
+    const list = visible();
+    if (list.includes(preferred)) selected = preferred;
+    else if (!list.includes(selected)) selected = list[0] ?? -1;
+    message = "";
+    render();
+  }
+
+  function startFilter() {
+    cancelSearch();
+    pane = "tasks";
+    if (!filterEdit) {
+      filterEdit = { selected };
+      filterInput.value = appliedFilter;
+    }
+    render();
+    filterInput.focus();
+    filterInput.select();
+  }
+
+  function finishFilter(apply) {
+    if (!filterEdit) return;
+    const preferred = apply ? selected : filterEdit.selected;
+    if (apply) appliedFilter = filterInput.value.trim();
+    filterEdit = null;
+    refreshFilter(preferred);
+    focusPane("tasks");
+  }
+
+  function startSearch() {
+    if (filterEdit) finishFilter(false);
+    if (!current()) return;
+    pane = "log";
+    if (!searchEdit) {
+      searchEdit = { original: { ...position() }, compiled: null };
+      searchInput.value = "";
+      searchInput.placeholder = position().search?.query || "";
+      message = "";
+    }
+    render();
+    searchInput.focus();
+  }
+
+  function cancelSearch() {
+    if (!searchEdit) return;
+    Object.assign(position(), searchEdit.original);
+    searchEdit = null;
+  }
+
+  function jumpMatch(matches, direction, state) {
+    if (!matches.length) return false;
+    const beforeCursor = hit => hit.row < state.cursor || (hit.row === state.cursor && hit.start < state.column);
+    const afterCursor = hit => hit.row > state.cursor || (hit.row === state.cursor && hit.start > state.column);
+    const hit = direction > 0
+      ? matches.find(afterCursor) || matches[0]
+      : matches.findLast(beforeCursor) || matches.at(-1);
+    placeCursor(state, hit.row, hit.start);
+    return true;
+  }
+
+  function updateSearch(apply) {
+    const state = position();
+    Object.assign(state, searchEdit.original);
+    const query = searchInput.value || (apply ? state.search?.query : "");
+    let compiled;
+    try {
+      compiled = query ? compileSearch(query) : null;
+    } catch {
+      searchEdit.compiled = null;
+      message = apply ? "搜索表达式有误" : "";
+      render();
+      return;
+    }
+    searchEdit.compiled = compiled;
+    const found = jumpMatch(logMatches(compiled, current().logs), 1, state);
+    message = query && !found ? "未找到匹配" : "";
+    if (apply) {
+      if (compiled) state.search = { query, compiled };
+      searchEdit = null;
+      focusPane("log");
+    } else {
+      render();
+    }
+  }
+
+  function repeatSearch(direction) {
+    const state = position();
+    if (!state?.search) return;
+    const found = jumpMatch(logMatches(state.search.compiled, current().logs), direction, state);
+    message = found ? "" : "未找到匹配";
+    focusPane("log");
+  }
+
+  function jumpEdge(bottom) {
+    if (pane === "log") {
+      if (bottom) action("follow");
+      else setLine(0);
+    } else {
+      const list = visible();
+      if (list.length) setTask(bottom ? list.at(-1) : list[0]);
+    }
+  }
+  function focusPane(next) {
+    pane = next;
+    render();
+    const target = pane === "tasks"
+      ? find(`[data-task="${selected}"]`) || find("[data-action=filter]")
+      : find(`[data-line="${position()?.cursor}"]`) || find("[data-action=search]");
+    target.focus({ preventScroll: true });
+  }
+  function action(name) {
+    const task = current();
+    const state = position();
+    message = "";
+    if (name === "focus") {
+      focusPane(pane === "log" ? "tasks" : "log");
+      return;
+    } else if (name === "filter") {
+      startFilter();
+      return;
+    } else if (name === "search") {
+      startSearch();
+      return;
+    } else if (!task) {
+      return;
+    } else if (name === "pin") {
+      task.pinned = !task.pinned;
+      pane = "tasks";
+      refreshFilter(selected);
+      return;
+    } else if (name === "run" && task.state !== "running") {
+      task.state = "running";
+      task.base = 1;
+      task.logs = [`正在运行 ${task.label} …`];
+      Object.assign(state, { anchor: null, cursor: 0, column: 0, offset: 0, follow: true });
+    } else if (name === "stop" && task.state === "running") {
+      task.state = "stopped";
+      task.logs.push("任务已停止");
+    } else if (name === "follow") {
+      pane = "log";
+      Object.assign(state, { cursor: Math.max(0, task.logs.length - 1), column: 0, offset: Math.max(0, task.logs.length - pageSize), follow: true });
+    } else if (name === "select" && task.logs.length) {
+      pane = "log";
+      state.follow = false;
+      state.anchor = state.anchor === null ? state.cursor : null;
+    } else if (name === "copy" && task.logs.length) {
+      const [start, end] = range() || [state.cursor, state.cursor];
+      const copy = navigator.clipboard?.writeText(task.logs.slice(start, end + 1).join("\n"));
+      if (copy) {
+        copy.then(() => { message = `已复制 ${end - start + 1} 行`; render(); })
+          .catch(() => { message = "预览无法访问剪贴板"; render(); });
+      } else {
+        message = "预览无法访问剪贴板";
+      }
+    } else if (name === "cancel") {
+      state.anchor = null;
+      drag = null;
+    }
+    render();
+  }
+  root.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.action) action(button.dataset.action);
+    if (button.dataset.task !== undefined) setTask(Number(button.dataset.task));
+    if (button.dataset.line !== undefined && event.detail === 0) {
+      pane = "log";
+      setLine(Number(button.dataset.line));
+    }
+  });
+  root.addEventListener("pointerdown", event => {
+    const row = event.target.closest("[data-line]");
+    if (!row || event.button !== 0) return;
+    event.preventDefault();
+    cancelSearch();
+    pane = "log";
+    drag = Number(row.dataset.line);
+    position().anchor = null;
+    setLine(drag);
+    find("[data-action=select]").focus({ preventScroll: true });
+  });
+  root.addEventListener("pointermove", event => {
+    const row = event.target.closest("[data-line]");
+    if (drag === null || !row || event.buttons !== 1) return;
+    const index = Number(row.dataset.line);
+    if (index !== drag) position().anchor = drag;
+    setLine(index);
+  });
+  document.addEventListener("pointerup", () => { drag = null; });
+  root.addEventListener("wheel", event => {
+    if (searchEdit || filterEdit) return;
+    if (event.target.closest(".vt-log")) pane = "log";
+    else if (event.target.closest(".vt-tasks")) pane = "tasks";
+    else return;
+    if (!event.deltaY) return;
+    event.preventDefault();
+    move(Math.sign(event.deltaY) * 3);
+  }, { passive: false });
+  filterInput.addEventListener("input", () => refreshFilter(filterEdit.selected));
+  searchInput.addEventListener("input", () => updateSearch(false));
+  filterPrompt.addEventListener("submit", event => {
+    event.preventDefault();
+    finishFilter(true);
+  });
+  searchPrompt.addEventListener("submit", event => {
+    event.preventDefault();
+    updateSearch(true);
+  });
+  root.addEventListener("keydown", event => {
+    const { key, ctrlKey, altKey, metaKey } = event;
+    if (event.isComposing || altKey || metaKey) return;
+    if (searchEdit || filterEdit) {
+      if (key === "Escape" || (ctrlKey && key === "c" && searchEdit)) {
+        event.preventDefault();
+        if (filterEdit) finishFilter(false);
+        else {
+          cancelSearch();
+          message = "";
+          focusPane("log");
+        }
+      } else if (key === "Enter" && event.target.matches("input")) {
+        event.preventDefault();
+        if (filterEdit) finishFilter(true);
+        else updateSearch(true);
+      }
+      return;
+    }
+    if (!ctrlKey && key === "g") {
+      event.preventDefault();
+      if (pendingG) jumpEdge(false);
+      pendingG = !pendingG;
+      return;
+    }
+    pendingG = false;
+    const actions = { p: "pin", Enter: "run", x: "stop", v: "select", y: "copy", Escape: "cancel", End: "follow" };
+    if (ctrlKey && ["d", "u"].includes(key)) {
+      event.preventDefault();
+      move(key === "d" ? 4 : -4);
+    } else if (!ctrlKey && ["j", "k"].includes(key)) {
+      event.preventDefault();
+      move(key === "j" ? 1 : -1);
+    } else if (!ctrlKey && ["h", "l"].includes(key)) {
+      event.preventDefault();
+      focusPane(key === "h" ? "tasks" : "log");
+    } else if (!ctrlKey && key === "G") {
+      event.preventDefault();
+      jumpEdge(true);
+    } else if (!ctrlKey && key === "f") {
+      event.preventDefault();
+      startFilter();
+    } else if (!ctrlKey && key === "Escape" && pane === "tasks" && appliedFilter) {
+      event.preventDefault();
+      appliedFilter = "";
+      refreshFilter(selected);
+    } else if (!ctrlKey && pane === "log" && key === "/") {
+      event.preventDefault();
+      startSearch();
+    } else if (!ctrlKey && pane === "log" && ["n", "N"].includes(key)) {
+      event.preventDefault();
+      repeatSearch(key === "n" ? 1 : -1);
+    } else if (!ctrlKey && Object.hasOwn(actions, key)
+      && (key !== "Enter" || event.target.matches("[data-task], [data-line]"))) {
+      event.preventDefault();
+      action(actions[key]);
+    }
+  });
+  root.addEventListener("focusin", event => {
+    if (event.target.matches("[data-task], [data-action=filter]")) pane = "tasks";
+    if (event.target.matches("[data-line]")) pane = "log";
+  });
+  render();
+})();
+</script>
